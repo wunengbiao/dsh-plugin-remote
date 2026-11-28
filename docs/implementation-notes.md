@@ -73,3 +73,15 @@ real gap — no Node ≥ 24.9 on that box — and says so explicitly.
   declares `@deepseek-ai/cordis-plugin-group` (and friends) as PEERS — the remote came up
   without them and crashed with `ERR_MODULE_NOT_FOUND`. Peers are installed now, and
   `BUNDLE_FORMAT` is part of the cache key so a builder change invalidates the cached tarball.
+
+## 2026-11-28 — the launch command duplicated its prefix, and uploads had no feedback
+
+* `buildLaunchScript` emitted the `setsid nohup node bin.js` prefix TWICE, so the remote
+  `dsh` received `setsid` as its first positional argument and died with
+  `profile "setsid" does not exist` before printing its startup URL. One copy now.
+* The bundle upload runs at roughly the link's speed (171 MB, ~1.4 MB/s on a home uplink),
+  and the UI showed a static "安装运行时" the whole time. `installBundle` reports per-chunk
+  progress through `onProgress`; the manager exposes it as `runtime.progress`; the host badge
+  renders `安装运行时 33%`. Observed 17 → 33 % at ~0.7 %/s.
+* A stream that stops moving now aborts after 60 s (pool.invalidate) instead of sitting on
+  the 15-minute ceiling, so a dropped link surfaces as "upload failed at N%".
