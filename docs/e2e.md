@@ -60,6 +60,9 @@ Playwright 驱动真实 Web UI。
 | 文件：文本预览 | ✅ `go.mod` 带行号渲染；`config.example.yaml` 中文注释正常；大文件走截断提示 |
 | 文件：编辑保存 | ✅ 临时文件 `.dsh-edit-test.txt`（18 B）点「编辑」→ 修改 → 保存；列表大小变 27 B，SSH 读取内容已更新，测试文件随后删除 |
 | 文件：只读上限 | ✅ 超过 256 KB 或 2000 行的文本显示禁用的「只读」，不进入编辑器 |
+| 远程终端：启动器 | ✅ 宿主生成 `$DSH_HOME/dsh-plugin-remote/terminal/remote ssh`；在镜像 cwd 下用 `DSH_REMOTE_SSH=/bin/echo` 运行，输出 `-tt -o ServerAliveInterval=30 -l orion Awalife-CN1 cd '/home/orion/wecom-archive-poller-go' ...` |
+| 远程终端：SSH 可达 | ✅ `ssh -l orion Awalife-CN1 pwd` 返回 `/home/orion`；系统 OpenSSH 配置可用 |
+| 远程终端：UI | ⚠️ 当前隔离测试进程没有 PTY 权限（`posix_openpt failed` / `script: openpty` 都被沙箱拒绝），无法在此环境截图远端提示符；需在桌面 DSH 点「新建终端」做最后的目视确认 |
 | 文件：图片预览 | ✅ 临时上传 PNG → 面板内联显示（棋盘底 + 阴影）；验证后已从远端删除 |
 | 文件：空状态 | ✅ 本地会话显示「这个会话不在远程工作区里」；点「添加远程目录」在视图内打开与设置页同一个选择器 |
 | 文件：realpath 匹配 | ✅ 会话 cwd 为 `/private/tmp/...` 而映射建在 `/tmp/...`：视图仍能正确绑定（新增 `realDir`） |
@@ -69,7 +72,7 @@ Playwright 驱动真实 Web UI。
 | 端口：持久化 | ✅ 重启宿主后定义仍在、状态「已停止」，点启动后恢复「运行中」 |
 | 端口：占用回退 | ✅ 显式本地端口被占用时行状态「失败」并给出中文提示（单测覆盖） |
 | 主题 | ✅ 深/浅两套 token 下均可用；文件类型标记在浅色下改用深色调、深色下用亮色调 |
-| 单元测试 | ✅ `npm test`：103 项全部通过（含文件预览、写入、转发解析/监听/持久化、新路由） |
+| 单元测试 | ✅ `npm test`：109 项全部通过（含文件预览、写入、remote ssh 启动器、转发解析/监听/持久化、新路由） |
 
 截图：
 

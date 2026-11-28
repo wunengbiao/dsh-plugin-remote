@@ -3,6 +3,7 @@
 把 SSH 主机上的目录映射成 DSH 工作区：**没有远端 DSH、没有镜像同步、没有 IDE**。
 本地只保留一个空的路径映射，文件读写、搜索和执行都通过 `rw_*` 工具走 SSH/SFTP 直达远端。
 会话里还有两个原生标签页：**文件**（远端文件浏览、预览与文本编辑）和 **端口**（SSH 端口转发）。
+原生的「新建终端」也会识别远程工作区，直接打开到远端的 SSH 会话。
 
 ![远程文件浏览（深色）](docs/shots/files-dark.png)
 
@@ -68,6 +69,21 @@ dsh plugin --profile web add dsh-plugin-remote
 转发定义保存在 `forwards.json`，**监听不会自己恢复**：DSH 重启后行还在，但显示「已停止」，
 需要点一下启动。本地监听只绑定 `127.0.0.1`，外网访问不到。
 
+## 终端：直接 SSH 到远端
+
+远程会话里点「新建终端」（或快捷键 `Ctrl+反引号`）不再打开本地空映射目录的 shell，而是直接 SSH 到这台机器：
+
+- 宿主在 `$DSH_HOME/dsh-plugin-remote/terminal/remote ssh` 生成一个启动器，并把它加入 DSH
+  原生终端的 shell 列表；用户没有自定义默认 shell 时，它同时占用默认槽位。
+- 启动器按会话 cwd 向上找 `.dsh-remote-meta.json`：找到映射就 `exec ssh` 到对应主机，
+  并自动 `cd` 到远端工作区（会话在子目录时也会落到对应子目录）；找不到映射则回退到本地登录 shell。
+- 使用系统 OpenSSH，所以 `~/.ssh/config`、`ProxyJump`、`ssh-agent`、`known_hosts` 都照常生效；
+  需要密码时直接在终端里输入。
+- 终端窗口大小、按键、滚动和颜色仍由 DSH 原生终端处理，插件只贡献启动器，不重写 PTY。
+
+如果终端设置里已经手动选了别的默认 shell，远程会话打开时浏览器仍会把 shell 切换为
+`remote ssh`；本地会话使用同一个启动器时会自动回退到本地 shell。
+
 ![端口转发（浅色）](docs/shots/ports-light.png)
 
 只做**本地转发**（`ssh -L`）：不打开远端监听端口，也不需要远端 sshd 允许 `AllowTcpForwarding` 的反向场景。
@@ -117,7 +133,8 @@ $DSH_HOME/remote-workspaces/<host>-<port>/<basename>/
 
 ## 边界
 
-- 文件浏览器能编辑已有文本，但没有新建/删除/重命名、终端、搜索面板或 Git 面板。
+- 文件浏览器能编辑已有文本，但没有新建/删除/重命名、搜索面板或 Git 面板。
+- 终端由 DSH 原生终端承载；插件只生成 `remote ssh` 启动器，不提供独立的 SSH 终端 UI。
 - 端口转发只做本地转发（`127.0.0.1` → 远端）；不做反向转发，也不会让远端监听新端口。
 - 不做远端 DSH、不做运行时推送、不做文件镜像/同步。
 - 不写 `PATH`、不改 `~/.zshrc`/`~/.bashrc`；SSH 与 SFTP 都由 DSH 宿主进程主动连出。
@@ -131,6 +148,7 @@ $DSH_HOME/remote-workspaces/<host>-<port>/<basename>/
 npm test
 ```
 
-测试覆盖：机器注册表、最近目录、镜像映射、SFTP 目录浏览、远端文件预览、端口转发的解析/监听/持久化、
-`rw_*` 工具语义、本地路由（含 `/fs/*` 与 `/forwards*`）、客户端注册与目录选择流程。
+测试覆盖：机器注册表、最近目录、镜像映射、SFTP 目录浏览、远端文件预览、远端写入、端口转发的
+解析/监听/持久化、`remote ssh` 启动器与终端 shell 注册、`rw_*` 工具语义、本地路由
+（含 `/fs/*` 与 `/forwards*`）、客户端注册与目录选择流程。
 手动验证记录见 [docs/e2e.md](docs/e2e.md)，模块说明见 [docs/architecture.md](docs/architecture.md)。

@@ -83,6 +83,22 @@ DSH 的 workspace picker 把目录选择做成三个可替换的 single slot：
   本地端口留空时先尝试与远端端口同号（8080 → localhost:8080），被占用再退到内核分配的端口。
   定义持久化，监听不持久化：DSH 重启后行还在但显示「已停止」，由用户点启动。
 
+## 终端：remote ssh 启动器
+
+DSH 原生终端只能从「已验证的 shell 列表」启动本地进程，插件不能直接传入任意命令。终端因此复用
+host 侧的 `terminalController` 扩展点：
+
+- 启动时在 `$DSH_HOME/dsh-plugin-remote/terminal/remote ssh` 生成一个 POSIX 启动器，
+  把它加入 `config.shellCandidates`；如果 `config.shell` 为空，同时占为默认 shell。
+- 启动器只负责找到 Node（`ELECTRON_RUN_AS_NODE=1` 复用桌面进程，或 `DSH_REMOTE_TERMINAL_NODE`），
+  然后执行 `remote-terminal-child.cjs`。
+- 子进程从 cwd 向上找 `.dsh-remote-meta.json`。找到映射时，用 `ssh -tt` 连接 marker 里的
+  host/port/username，并执行 `cd <remotePath>` 后再进入登录 shell；cwd 在子目录时拼到 remotePath 后。
+  找不到 marker 时 `exec` 本地 `$SHELL -l`，所以本地会话仍然可用。
+- 浏览器侧在远程会话出现时调用 `webTerminals.launchShells`，若列表中有 `remote ssh` 就
+  `selectShell`，覆盖用户之前记住的本地 shell；15s 内不重复探测。
+- 终端尺寸、按键、滚动和颜色全部由 DSH 原生终端处理，插件没有自己的 PTY 或终端 UI。
+
 ## HTTP API（本地，全部在 `/dsh-plugin-remote/` 下）
 
 | 方法 | 路径 | 说明 |
@@ -123,13 +139,15 @@ lib/
   remote-fs.js       文件视图的数据面：路径归一、目录列举、文本/图片/二进制预览、文本写回
   forwards.js        SSH 本地端口转发：定义持久化、监听生命周期、远端端口探测
   routes.js          本地 HTTP API（含 /fs/* 与 /forwards*）
+  terminal-shell.js  生成并注册 remote ssh 启动器，接入原生终端 shell 列表
+  remote-terminal-child.cjs  启动器子进程：解析映射并 exec ssh（或本地 shell）
   http-transport.js  Web/Desktop 双通道路由注册
   dirs.js            DSH_HOME 派生路径
   shell.js           POSIX 引号（rw_exec 用）
   errors.js          SSH/SFTP 错误 → 可执行提示
   hostkey.js         主机指纹 TOFU
   paths.js           SFTP 路径归一
-  client.js          设置页 + 目录选择 + 会话标记 + 文件/端口两个会话视图（单文件 classic script）
+  client.js          设置页 + 目录选择 + 会话标记 + 文件/端口两个会话视图 + 远程终端 shell 偏好（单文件 classic script）
 ```
 
 ## 关键不变量
@@ -142,6 +160,9 @@ lib/
 - **连接池随机器配置失效**：池的 key 含 host id，stamp 含 updatedAt/host/port/user/backend/key/agent；
   编辑凭据后下一次访问自动重建。
 - **工具只对映射会话生效**：本地会话调用 `rw_*` 得到明确错误，不猜测当前机器。
+- **终端由 cwd 决定**：启动器只在 cwd 能向上找到 `.dsh-remote-meta.json` 时 `exec ssh`，
+  否则回退本地登录 shell；因此同一默认 shell 对本地与远程会话都安全。默认槽只在用户没有自定义
+  `terminalController.config.shell` 时占用。
 - **文件编辑有上限**：`/fs/write` 只写完整文本，最大 1 MB；预览被截断（>256 KB 或 >2000 行）的文件
   不提供编辑按钮，避免把半截内容覆盖回远端。没有新建/删除/重命名路由。
 - **转发只绑 loopback**：本地监听固定 `127.0.0.1`，不提供反向转发，也不会让远端开新监听；
