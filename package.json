@@ -1,0 +1,57 @@
+{
+  "name": "dsh-plugin-remote",
+  "version": "0.1.0",
+  "description": "Remote DSH hosts for DeepSeek Harness: push a runtime over SSH, run it loopback-only, carry its sessions and ports back to the local client.",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/boot.js",
+  "exports": {
+    ".": "./lib/boot.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "ssh",
+    "remote",
+    "tunnel"
+  ],
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.2.0-0 <0.3.0"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0",
+    "ssh2": "^1.16.0"
+  },
+  "bundleDependencies": [
+    "ssh2",
+    "asn1",
+    "bcrypt-pbkdf",
+    "tweetnacl"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=40000 --test-force-exit --test-concurrency=4"
+  }
+}

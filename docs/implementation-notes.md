@@ -1,0 +1,31 @@
+# 实施记录与偏差（v0.1）
+
+对照 [PLAN.md](../PLAN.md) 的 Milestone：
+
+| 计划项 | 状态 | 说明 |
+|---|---|---|
+| M0 fork + 精简 | ✅ | 改为**新写紧凑实现 + 复用底层模块**（pool/openssh/sftp-surface/paths/errors/detect-platform/hostkey/sshconfig/credential/http-transport）。没有搬运镜像/IDE/搜索/Git/终端/TUI，所以"删除 60% 代码"变成"不引入"。 |
+| M1 hosts + 探测 | ✅ | hosts.json（0600）、CRUD、连接/断开、探测矩阵（home/node/tar/profile/install） |
+| M2 bundle + 安装 + 启动 + 隧道 + iframe | ✅ | 构建（pnpm + supportedArchitectures）、SFTP 推送、原子切换、token 解析、内部隧道、嵌入界面 |
+| M3 会话索引 | ✅ | rc/sessions（三源合并 + 真实标题）→ 本地 5s 轮询列表 |
+| M4 端口 | ✅ | rc/ports（ss/lsof/netstat）→ 一键 `-L` + autoStart 恢复 |
+| M5 插件集同步 | ✅ | 按本地 profile 的 `dsh.profile.bundles` 取非核心插件，随 bundle 推送；inputsHash 变更即重建 |
+| 右侧栏 `sidebar.right.pane.tab` | ⚠️ 未做 | 需要 `sidebarRightTabs` 的 tab 注册契约；v0.1 把同一界面放在设置页（含嵌入界面），避免半可用的死入口 |
+| 深链 `?dsr-session=` | ⚠️ 未做 | DSH 客户端没有公开的编程式选中会话接口（`ISessions` 明确写 "navigation belongs to view owners"）；留到 v0.2 与原生列表一起做 |
+| 随包推 Node | ⚠️ 未做 | 现在给明确错误（`node is not installed` / `older than the required 24.9.0`） |
+| Windows 远端 | ❌ 不做 | 缺 `tar`/`ss`，v1.1 再说 |
+| TUI | ❌ 不做 | dsh-remote 的 TUI 适配层未移植 |
+
+## 与计划不同的两处实现选择
+
+1. **没有 fork 后删代码**，而是保留"可直接复用"的底层模块、其余重写。理由：镜像/IDE 相关代码
+   与它们的测试纠缠在一起，删除成本高于重写；复用模块都有清晰的输入输出边界。
+2. **密码暂存 `hosts.json`（0600）**。`credential.js` 已复制进来，但钥匙串路径（macOS 的
+   `security`、Linux 的 `secret-tool`、Windows DPAPI）需要交互式授权与平台测试，留给 v0.2。
+
+## 已验证
+
+- `npm test`：**71 项全部通过**（主机、端口、进程、rc、会话、bundle、安装、隧道、转发、编排、路由）。
+- 插件入口在真实 Node 下可 import，`Config` 默认值正确解析。
+- 用本机 DSH 运行时组装了一个真实 profile 并启动，验证 profile 可 boot、插件被加载、
+  `/rc/ping` 带 secret 返回 200（见 `docs/e2e.md`）。

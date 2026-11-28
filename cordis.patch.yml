@@ -1,0 +1,4 @@
+# dsh-plugin-remote bundle patch: inserts only this plugin into a profile.
+- insert:
+    - id: dsh-plugin-remote
+      name: 'dsh-plugin-remote'
