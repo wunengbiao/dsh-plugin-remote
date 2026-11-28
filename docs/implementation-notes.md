@@ -174,3 +174,15 @@ they can be pointed at the same host/session.
 Verified in the running UI: the foot button renders, clicking it opens the drawer showing
 "Awalife-CN1 · 1 个会话 · hello /home/orion/wecom-archive-poller-go", and opening the session
 renders its six messages with timestamps and the composer.
+
+## 2026-11-28 — remote sessions as sidebar rows
+
+The host renders the session list itself, and no slot adds rows to it without replacing the
+whole browsing region, so the plugin appends a small group at the TOP of that list (styled
+like its neighbours): a `远程会话` heading and one row per remote session (`● title … host`).
+Clicking a row opens the drawer at that session. The group refreshes every 15 s and is
+re-inserted if the host's re-render drops it — built OFF-DOM, because mutating the observed
+list in place looped the renderer (the first attempt hung the page).
+
+Verified in the running UI: the group sits under the section header (`y=106`, in view), shows
+`hello · Awalife-CN1`, and clicking it opens the drawer with that session's transcript.
