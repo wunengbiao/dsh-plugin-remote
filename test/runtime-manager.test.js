@@ -205,6 +205,21 @@ test('sessions and ports come back through the tunnel with the secret', async ()
   } finally { rc.server.close() }
 })
 
+test('editing a host re-points the EXISTING pool instead of reusing stale credentials', async () => {
+  const { manager, rc, record } = await setup()
+  const targetCalls = []
+  const pool = fakePool({ record })
+  pool.setTarget = (fields) => targetCalls.push(fields)
+  manager.deps.createPool = () => pool
+  try {
+    await manager.connect(host)
+    // A retry after the user edits the password must reach the live pool.
+    await manager.connect({ ...host, password: 'new-secret' })
+    assert.ok(targetCalls.length >= 1, 'setTarget must be called on a reused pool')
+    assert.equal(targetCalls[targetCalls.length - 1].password, 'new-secret')
+  } finally { rc.server.close() }
+})
+
 test('a runtime that cannot answer /ping leaves the host in the error state', async () => {
   const { manager, rc } = await setup()
   rc.server.close() // nothing will answer
