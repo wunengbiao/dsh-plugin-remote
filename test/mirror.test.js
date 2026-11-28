@@ -2,7 +2,7 @@
 // the host and remote path. No content mirroring — the rw_* tools use this mapping.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -71,6 +71,19 @@ test('the deepest mirror wins when one mirror nests inside another', () => {
   writeFileSync(path.join(nested, MIRROR_META), JSON.stringify({ host: 'h1', port: 22, remotePath: '/srv/app/vendor-lib' }))
   const binding = resolveMirror(path.join(nested, 'x'), root)
   assert.equal(binding.remotePath, '/srv/app/vendor-lib/x')
+})
+
+test('a symlinked home still resolves sessions whose cwd is the real path', () => {
+  const base = home()
+  const link = base + '-link'
+  symlinkSync(base, link)
+  const root = mirrorsRoot(link)
+  const { dir } = createMirror({ root, host: 'h1', port: 22, remotePath: '/srv/app', hostId: 'h1' })
+  const realDir = realpathSync(dir)
+  const inside = path.join(realDir, 'src')
+  const binding = resolveMirror(inside, root)
+  assert.ok(binding, 'the canonical cwd must resolve through the symlinked root')
+  assert.equal(binding.remotePath, '/srv/app/src')
 })
 
 test('removeMirror refuses anything outside the root', () => {

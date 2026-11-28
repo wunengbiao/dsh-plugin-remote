@@ -29,6 +29,9 @@ dsh plugin --profile web add dsh-plugin-remote
 其他插件里的 `workspace.picker` 都会打开同一个「本机 / 远程」对话框。本机标签页可以使用系统
 目录选择器（宿主支持时），或内置的本机目录浏览。
 
+会话输入框里的 `@` 也走远端：远程工作区的会话不再读空映射，而是通过 SFTP 有界遍历远端目录，
+候选是 workspace 相对路径（如 `cmd/server/main.go`），模型可以直接用 `rw_read_file` 打开。
+
 ## 管理工作区与会话
 
 设置 → 远程工作区 里每台机器下列出它映射的工作区：
@@ -78,7 +81,7 @@ $DSH_HOME/remote-workspaces/<host>-<port>/<basename>/
 - 远端不开入站端口。
 - 密码保存在本机 `hosts.json`（0600）；主机指纹默认 `accept-new`，可在机器编辑页改成 `verify`。
 - v1 面向 POSIX 远端（Linux/macOS）；Windows 远端的路径语义尚未适配。
-- 本地映射不缓存文件内容，`@` 补全、本地 grep 看不到远端文件；请用 `rw_*`。
+- 本地映射不缓存文件内容：远程会话的 `@` 走远端列举，但本地 grep / read 仍然看不到远端文件；请用 `rw_*`。
 
 ## 开发
 

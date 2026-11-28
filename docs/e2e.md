@@ -25,8 +25,9 @@ DSH_HOME=/tmp/dsr-ui-test \
 | 会话列表 | ✅ 按工作区显示会话，含运行状态与相对时间；旧会话按 cwd 归并 |
 | 删除工作区 | ✅ 确认对话框 → `POST /workspace {action:'delete'}` → 映射与登记删除，显示「已删除工作区」 |
 | 本机标签页 | ✅ 原生选择器宿主上，内置浏览被识别为不可用并提示改用系统选择器（不再显示原始 wire error） |
-| 主题 | ✅ 浅色/深色均使用 DSH token；深色主按钮前景已修正（`label-primary-foreground`） |
-| 单元测试 | ✅ `npm test`：59 项全部通过 |
+| `@` 远程文件补全 | ✅ 远程会话输入 `@` 列出 `cmd/`、`docs/`、`internal/`、`Dockerfile`、`README.md`…；选中后插入 workspace 相对引用 |
+| 主题 | ✅ 浅色/深色均使用 DSH token；深色主按钮前景按实际填充亮度计算 |
+| 单元测试 | ✅ `npm test`：69 项全部通过 |
 
 截图：
 

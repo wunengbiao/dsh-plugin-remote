@@ -47,6 +47,18 @@ DSH 的 workspace picker 把目录选择做成三个可替换的 single slot：
 本机标签回退到系统原生选择器时，`listDirectory` 会在宿主侧报 `directory-picker/unavailable`；
 界面把它翻译成「请用系统选择器或直接输入路径」，而不是原始英文错误。
 
+## 远程 `@` 补全
+
+`ctx.fileReferences` 是单所有者服务，自带 provider 只索引会话的**本地** cwd；远程会话的 cwd 是空映射，
+所以 `@` 原本什么都列不出来。`installFileReferenceOverlay()` 包装 `fileReferences.list`：
+
+- `resolve(agent)` 用 `resolveMirror(header.cwd)` 找到映射；本地会话返回 null，原实现原样生效；
+- 远程会话由 `createRemoteFileReference()` 经 SFTP 列举，候选是 workspace 相对路径；
+- 遍历有四个预算（条目数、目录数、4s 墙钟、10s 索引缓存），并跳过 `.git`/`node_modules` 等；
+- 列举失败打开 30s 熔断，回退原 provider，避免每次击键都等 SSH 超时；
+- `resolveMirror` 对 cwd 和映射目录都做 realpath（含不存在路径的最近存在祖先），
+  因为 DSH 登记工作区时会把 `/tmp`、symlink HOME 解析成真实路径。
+
 ## HTTP API（本地，全部在 `/dsh-plugin-remote/` 下）
 
 | 方法 | 路径 | 说明 |
@@ -73,6 +85,7 @@ lib/
   openssh.js         OpenSSH 后端
   sftp-surface.js    promisify + 超时/死通道保护的 SFTP 面
   browse.js          远端目录浏览（home、realpath、symlink、排序、截断）
+  file-reference.js  远程会话的 @ 补全：有界遍历 + 排名 + 失败熔断 + fileReferences 覆盖
   recent.js          每台机器的最近远端目录（0600，原子替换）
   mirror.js          映射目录与 `.dsh-remote-meta.json`（hostId + 防跨主机抢占）
   remote-tools.js    rw_* 六个工具
