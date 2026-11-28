@@ -58,7 +58,8 @@ Playwright 驱动真实 Web UI。
 | 文件：布局 | ✅ 视图高度同步 `viewArea`（816px 视口下 740px），列表/预览填满到窗口底部，无底部空背景 |
 | 文件：代码主题 | ✅ 预览使用 Monokai：`#272822` 背景，关键字粉、字符串黄、数字紫、注释灰；路径中的 `go` 不再误判为关键字 |
 | 文件：文本预览 | ✅ `go.mod` 带行号渲染；`config.example.yaml` 中文注释正常；大文件走截断提示 |
-| 文件：编辑保存 | ✅ 临时文件 `.dsh-edit-test.txt`（18 B）点「编辑」→ 修改 → 保存；列表大小变 27 B，SSH 读取内容已更新，测试文件随后删除 |
+| 文件：编辑保存 | ✅ 临时文件 `.dsh-editor-test.go`（30 B）打开即进入编辑器 → 修改 → 保存；大小变 49 B，SSH 读取内容已更新，测试文件随后删除 |
+| 文件：编辑器布局 | ✅ 行号栏 + 高亮层 + 透明 textarea 三层对齐，编辑器占满预览高度（683×581），不再是 2 行小框；保存/还原按钮状态正确 |
 | 文件：只读上限 | ✅ 超过 256 KB 或 2000 行的文本显示禁用的「只读」，不进入编辑器 |
 | 远程终端：启动器 | ✅ 宿主生成 `$DSH_HOME/dsh-plugin-remote/terminal/remote ssh`；在镜像 cwd 下用 `DSH_REMOTE_SSH=/bin/echo` 运行，输出 `-tt -o ServerAliveInterval=30 -l orion Awalife-CN1 cd '/home/orion/wecom-archive-poller-go' ...` |
 | 远程终端：SSH 可达 | ✅ `ssh -l orion Awalife-CN1 pwd` 返回 `/home/orion`；系统 OpenSSH 配置可用 |
