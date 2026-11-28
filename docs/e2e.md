@@ -27,7 +27,7 @@ DSH_HOME=/tmp/dsr-ui-test \
 | 本机标签页 | ✅ 原生选择器宿主上，内置浏览被识别为不可用并提示改用系统选择器（不再显示原始 wire error） |
 | `@` 远程文件补全 | ✅ 远程会话输入 `@` 列出 `cmd/`、`docs/`、`internal/`、`Dockerfile`、`README.md`…；选中后插入 workspace 相对引用 |
 | 主题 | ✅ 浅色/深色均使用 DSH token；深色主按钮前景按实际填充亮度计算 |
-| 单元测试 | ✅ `npm test`：69 项全部通过 |
+| 单元测试 | ✅ `npm test`：70 项全部通过 |
 
 截图：
 
