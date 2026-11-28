@@ -30,3 +30,8 @@
 - 插件入口在真实 Node 下可 import，`Config` 默认值正确解析；client 半在 vm 沙箱里加载并注册了设置页。
 - 用本机 DSH 运行时组装了一个真实 profile 并启动，验证 profile 可 boot、插件被加载、
   `/rc/ping` 带 secret 返回 200（见 `docs/e2e.md`）。
+
+## 2026-11-28 — settings layout + system hosts
+
+- 设置页改成整宽两栏（列表 `flex 1 1 340px`、详情 `flex 2 1 460px`，`maxWidth` 不再封顶 320），窄弹窗下自动堆叠，不再留出右侧空白。
+- 新增「系统主机（~/.ssh/config）」卡片（列表下方，常驻）：数据来自 `GET /ssh-config`（`listAliases` + `managed`），每行显示解析后的 `user@host:port`、私钥与 ProxyJump；`+ 添加` 走 `POST /hosts {useSshConfig:true, sshConfigName:<alias>}`，已导入的显示「已添加」徽章。纯标点的别名（`Host a - b` 里的 `-`）会被过滤，避免出现没人能添加的条目。
