@@ -67,3 +67,32 @@ test('ensureRuntime reuses the instance a previous connect left on the host', as
   assert.equal(runtime.port, 1483)
   assert.equal(launches, 0, 'a live recorded runtime must not be replaced')
 })
+
+test('watchSession streams the remote control route through the tunnel', async () => {
+  const manager = managerWithHost()
+  const chunks = []
+  const response = {
+    headersSent: false,
+    writeHead (status, headers) { this.headersSent = true; this.status = status; this.headers = headers },
+    write (chunk) { chunks.push(Buffer.from(chunk).toString('utf8')) },
+    end () { this.ended = true },
+  }
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /\/dsh-plugin-remote\/rc\/watch\?session=session-abc-1$/)
+    const body = (async function* () {
+      yield Buffer.from('event: ready\ndata: {}\n\n')
+      yield Buffer.from('event: message\ndata: {"seq":7,"role":"user"}\n\n')
+    })()
+    return { ok: true, status: 200, body }
+  }
+  try {
+    await manager.watchSession('h1', 'session-abc-1', response, new AbortController().signal)
+  } finally {
+    globalThis.fetch = original
+  }
+  assert.equal(response.status, 200)
+  assert.match(response.headers['content-type'], /text\/event-stream/)
+  assert.match(chunks.join(''), /event: message/)
+  assert.equal(response.ended, true)
+})

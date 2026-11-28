@@ -102,3 +102,12 @@ test('apply() also registers the sidebar shortcut and the drawer', () => {
   assert.ok(names.includes('conversation.view'), 'conversation tab')
   assert.ok(names.includes('settings.section'), 'settings page')
 })
+
+test('apply() exposes the remote-workspace settings page', () => {
+  const { exportsObj, ctx, registered } = loadClient()
+  exportsObj.apply(ctx)
+  const sections = registered
+    .filter((entry) => entry.name === 'settings.section' && entry.id !== undefined)
+    .map((entry) => entry.id)
+  assert.deepEqual(sections, ['dsh-plugin-remote', 'dsh-plugin-remote-workspaces'])
+})
