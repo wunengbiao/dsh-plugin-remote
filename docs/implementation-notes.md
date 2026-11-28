@@ -85,3 +85,12 @@ real gap — no Node ≥ 24.9 on that box — and says so explicitly.
   renders `安装运行时 33%`. Observed 17 → 33 % at ~0.7 %/s.
 * A stream that stops moving now aborts after 60 s (pool.invalidate) instead of sitting on
   the 15-minute ceiling, so a dropped link surfaces as "upload failed at N%".
+
+## 2026-11-28 — ping 404: the plugin was copied but never registered
+
+`writeProfileManifest` listed only `@deepseek-ai/dsh-base`, `@deepseek-ai/dsh-web-app` and the
+carried plugins in `dsh.profile.bundles`; `dsh-plugin-remote` itself was copied into
+`node_modules` afterwards but never added, so the remote DSH never loaded it and every RC
+route answered 404 — the connect ended with "ping failed: 404" even though the runtime had
+started and printed its token. The bundle is registered now, and `BUNDLE_FORMAT` (3) keeps
+older cached tarballs from being reused.
