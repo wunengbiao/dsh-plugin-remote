@@ -76,3 +76,13 @@ test('readTranscript reports a missing session instead of throwing', () => {
   assert.equal(out.missing, true)
   assert.deepEqual(out.messages, [])
 })
+
+test('injected system reminders are not part of the transcript', async () => {
+  const { stripSystemReminders } = await import('../lib/transcript.js')
+  assert.equal(stripSystemReminders('hi <system-reminder>x</system-reminder>'), 'hi')
+  assert.equal(stripSystemReminders('<system-reminder>\nonly\n</system-reminder>'), '')
+  const only = toMessage(JSON.parse(event(1, 'user/message', {
+    content: [{ type: 'text', text: '<system-reminder>ctx</system-reminder>' }],
+  })))
+  assert.equal(only, null, 'a message that was only injected context disappears')
+})

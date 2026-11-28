@@ -101,3 +101,20 @@ older cached tarballs from being reused.
 remote DSH requires `?token=` on `/` — so the 远端界面 iframe (and 新窗口打开) landed on
 `401 Unauthorized`. The snapshot now carries `runtime.token` and a ready-to-open `url`
 (tunnel + token); the tab uses it.
+
+## 2026-11-28 — phase 1 of native remote sessions (transcript)
+
+The goal chosen for v2 ("原生渲染远端会话") is being built in slices. Slice 1 is done and
+verified against a real host:
+
+* remote half: `GET /dsh-plugin-remote/rc/transcript?session=…` decodes the session log
+  (JSONL written as one zstd frame per append — Node stops after the first frame), normalizes
+  events into user/assistant/tool-call/tool-result messages, keeps title + cwd, and drops the
+  harness's injected `<system-reminder>` blocks;
+* local half: `GET /dsh-plugin-remote/transcript?id=&session=` proxies it over the tunnel;
+* client: the 会话 tab opens a session into a LOCAL panel (role chips, collapsible reasoning and
+  tool output, tiny fenced-code renderer) — no iframe.
+
+Verified on Awalife-CN1: session "hello" (/home/orion/wecom-archive-poller-go) renders 16
+messages in the panel with timestamps. Slice 2 (sending a prompt back into the remote session)
+is next.
