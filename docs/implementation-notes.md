@@ -20,12 +20,13 @@
 
 1. **没有 fork 后删代码**，而是保留"可直接复用"的底层模块、其余重写。理由：镜像/IDE 相关代码
    与它们的测试纠缠在一起，删除成本高于重写；复用模块都有清晰的输入输出边界。
-2. **密码暂存 `hosts.json`（0600）**。`credential.js` 已复制进来，但钥匙串路径（macOS 的
-   `security`、Linux 的 `secret-tool`、Windows DPAPI）需要交互式授权与平台测试，留给 v0.2。
+2. **密码暂存 `hosts.json`（0600）**。dsh-remote 的 `credential.js`（macOS `security` /
+   Linux `secret-tool` / Windows DPAPI）没有带过来，因为那条路径需要交互式授权与逐平台测试。
+   钥匙串接管密码留给 v0.2，届时再把这个模块按同样的方式引入。
 
 ## 已验证
 
-- `npm test`：**71 项全部通过**（主机、端口、进程、rc、会话、bundle、安装、隧道、转发、编排、路由）。
-- 插件入口在真实 Node 下可 import，`Config` 默认值正确解析。
+- `npm test`：**76 项全部通过**（主机、端口、进程、rc、会话、bundle、安装、隧道、转发、编排、路由、client 装配）。
+- 插件入口在真实 Node 下可 import，`Config` 默认值正确解析；client 半在 vm 沙箱里加载并注册了设置页。
 - 用本机 DSH 运行时组装了一个真实 profile 并启动，验证 profile 可 boot、插件被加载、
   `/rc/ping` 带 secret 返回 200（见 `docs/e2e.md`）。
