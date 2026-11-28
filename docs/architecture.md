@@ -59,6 +59,29 @@ DSH 的 workspace picker 把目录选择做成三个可替换的 single slot：
 - `resolveMirror` 对 cwd 和映射目录都做 realpath（含不存在路径的最近存在祖先），
   因为 DSH 登记工作区时会把 `/tmp`、symlink HOME 解析成真实路径。
 
+## 会话视图：文件与端口
+
+`conversation.view` 是会话页顶部的标签槽（对话 / 轨迹 / 统计都在这里）。插件注册两个条目：
+
+| id | 标签 | 作用 |
+|---|---|---|
+| `dsh-plugin-remote-files` | 文件 | 远端目录浏览 + 文本/图片预览 |
+| `dsh-plugin-remote-ports` | 端口 | SSH 本地端口转发（VS Code Ports 风格） |
+
+两个视图都是**只读**的：激活时用 CSS 隐藏 `[data-composer-seat]`（切回对话自动恢复），
+文件页不提供过滤输入框，端口页不提供手动添加入口——端口只从「检测端口」的结果一键转发。
+
+两个视图都是**会话级**，通过标准会话属性拿到 `sessionId`，再用 `useSessions` 选中该会话的 `cwd`，
+最后用 `mirrorForCwd` 找到映射。匹配同时接受 `dir` 和 `realDir`：DSH 登记工作区时会 realpath，
+会话 cwd 可能是 `/private/tmp/...`，而映射却建在 `/tmp/...`。
+
+- **文件**：`/fs/list` 与 `/fs/read` 由浏览器按映射目录（`dir`）请求，宿主侧用 `resolveMirror`
+  解析出主机与远端根，再走 SFTP。相对路径以工作区根为基准，绝对路径直接读；图片用 `/fs/raw`
+  作为 `<img src>`，所以 4 MB 截图不会变成 JSON。视图本身只读。
+- **端口**：一个定义 = 一个 `127.0.0.1` 监听 + 每条连接经 `forwardOutChannel` 走主机连接。
+  本地端口留空时先尝试与远端端口同号（8080 → localhost:8080），被占用再退到内核分配的端口。
+  定义持久化，监听不持久化：DSH 重启后行还在但显示「已停止」，由用户点启动。
+
 ## HTTP API（本地，全部在 `/dsh-plugin-remote/` 下）
 
 | 方法 | 路径 | 说明 |
@@ -69,6 +92,12 @@ DSH 的 workspace picker 把目录选择做成三个可替换的 single slot：
 | GET | `/workspaces` | 映射列表（含 hostId、注册状态、workspaceId） |
 | POST | `/workspace` | 创建映射；`{action:'delete', dir}` 删除映射与登记 |
 | GET | `/ssh-config` | `~/.ssh/config` 的别名与已导入集合 |
+| GET | `/fs/list` | `dir` + `path` 的远端目录列表（类型、大小、时间、符号链接解析） |
+| GET | `/fs/read` | 单个文件预览：文本头部、图片描述或二进制标记 |
+| GET | `/fs/raw` | 图片字节流（`content-type` 由扩展名决定） |
+| GET | `/forwards` | 端口转发列表（可按 `hostId` 过滤，含运行状态与连接数） |
+| POST | `/forwards` | `{action:add|start|stop|restart|delete}`；返回变更行与整张列表 |
+| GET | `/forwards/detect` | 远端正在监听的端口（`ss` / `netstat` / `lsof`） |
 | GET | `/info` | 角色、版本、超时配置、DSH_HOME |
 
 所有路由经过 `registerHttpTransports()` 的浏览器围栏；Web 与 Desktop（Connection Fetch）共用同一套 handler。
@@ -89,14 +118,16 @@ lib/
   recent.js          每台机器的最近远端目录（0600，原子替换）
   mirror.js          映射目录与 `.dsh-remote-meta.json`（hostId + 防跨主机抢占）
   remote-tools.js    rw_* 六个工具
-  routes.js          本地 HTTP API
+  remote-fs.js       文件视图的数据面：路径归一、目录列举、文本/图片/二进制预览
+  forwards.js        SSH 本地端口转发：定义持久化、监听生命周期、远端端口探测
+  routes.js          本地 HTTP API（含 /fs/* 与 /forwards*）
   http-transport.js  Web/Desktop 双通道路由注册
   dirs.js            DSH_HOME 派生路径
   shell.js           POSIX 引号（rw_exec 用）
   errors.js          SSH/SFTP 错误 → 可执行提示
   hostkey.js         主机指纹 TOFU
   paths.js           SFTP 路径归一
-  client.js          设置页 + 目录选择 + 会话标记（单文件 classic script）
+  client.js          设置页 + 目录选择 + 会话标记 + 文件/端口两个会话视图（单文件 classic script）
 ```
 
 ## 关键不变量
@@ -109,3 +140,8 @@ lib/
 - **连接池随机器配置失效**：池的 key 含 host id，stamp 含 updatedAt/host/port/user/backend/key/agent；
   编辑凭据后下一次访问自动重建。
 - **工具只对映射会话生效**：本地会话调用 `rw_*` 得到明确错误，不猜测当前机器。
+- **文件视图只读**：`/fs/*` 只有 list / read / raw，没有写、删、改名的路由；写远端必须走 `rw_*`。
+- **转发只绑 loopback**：本地监听固定 `127.0.0.1`，不提供反向转发，也不会让远端开新监听；
+  同一 hostId + 远端主机 + 远端端口只保留一个定义。
+- **转发监听不自动恢复**：`forwards.json` 只存定义；进程重启后所有行都是「已停止」，
+  由用户显式启动，避免留下没人记得的隧道。

@@ -33,6 +33,29 @@ function fakeReq ({ method = 'GET', url = '/', body } = {}) {
   }
 }
 
+/** A pool whose SFTP answers the three shapes the file routes use. */
+function fakeFsPool () {
+  const attrs = (kind, size) => ({ size, mtime: 1700000000, isDirectory: () => kind === 'dir', isFile: () => kind === 'file', isSymbolicLink: () => false })
+  return {
+    sftp: async () => ({
+      async stat (p) {
+        if (p === '/srv/app') return attrs('dir', 0)
+        if (p === '/srv/app/README.md') return attrs('file', 5)
+        if (p === '/srv/app/pic.png') return attrs('file', 3)
+        throw Object.assign(new Error('No such file'), { code: 2 })
+      },
+      async readdir (p) {
+        if (p !== '/srv/app') throw Object.assign(new Error('No such file'), { code: 2 })
+        return [{ filename: 'README.md', attrs: attrs('file', 5) }]
+      },
+      async readFile (p) {
+        if (p === '/srv/app/pic.png') return Buffer.from([1, 2, 3])
+        return Buffer.from('hello')
+      },
+    }),
+  }
+}
+
 async function call (route, opts) {
   const req = fakeReq(opts)
   const res = fakeRes()
@@ -86,6 +109,22 @@ function setup (overrides = {}) {
   const probeHost = async (id) => { calls.push(['probe', id]); return { ok: true, latencyMs: 12, home: '/root' } }
   const createRemoteWorkspace = async (input) => { calls.push(['create', input]); return { dir: path.join(mirrorsRootPath, 'x'), mirror: { remotePath: '/x' }, workspace: null } }
   const removeRemoteWorkspace = async (dir) => { calls.push(['remove-workspace', dir]); return true }
+  const openRemoteDir = overrides.openRemoteDir || (async (dir) => {
+    calls.push(['open-dir', dir])
+    return { pool: fakeFsPool(), root: '/srv/app', host: '10.0.0.5', hostName: 'prod', hostId: 'h1', username: 'root', port: 22 }
+  })
+  const forwards = overrides.forwards === undefined
+    ? {
+      calls,
+      list: (hostId) => { calls.push(['forwards-list', hostId]); return [{ id: 'f1', hostId: 'h1', status: 'running', remotePort: 8080, localPort: 5000 }] },
+      add: async (input) => { calls.push(['forwards-add', input]); return Object.assign({ id: 'f2', status: 'running', error: '' }, input) },
+      start: async (id) => { calls.push(['forwards-start', id]); return { id, status: 'running' } },
+      stop: (id) => { calls.push(['forwards-stop', id]); return { id, status: 'stopped' } },
+      restart: async (id) => ({ id, status: 'running' }),
+      remove: (id) => { calls.push(['forwards-remove', id]); return { id } },
+      detect: async (hostId) => { calls.push(['forwards-detect', hostId]); return { ports: [{ port: 5432, address: '127.0.0.1', process: 'postgres' }], total: 1 } },
+    }
+    : overrides.forwards
   const routes = createLocalRoutes({
     store,
     recent,
@@ -98,6 +137,8 @@ function setup (overrides = {}) {
     removeRemoteWorkspace,
     browseDirectory,
     probeHost,
+    openRemoteDir,
+    forwards,
     forgetHost: (id) => calls.push(['forget-host', id]),
   })
   const byPath = new Map(routes.map((r) => [r.path.replace(LOCAL_PREFIX, ''), r]))
@@ -245,4 +286,107 @@ test('readJsonBody ignores oversized and malformed bodies instead of throwing', 
   const pending = readJsonBody(req)
   setTimeout(() => req._emit(), 0)
   assert.deepEqual(await pending, { ok: true })
+})
+
+// ── file browser routes ────────────────────────────────────────────────
+test('GET /fs/list lists one remote directory through the mirror binding', async () => {
+  const { byPath, calls, mirror } = setup()
+  const out = await call(byPath.get('/fs/list'), { url: LOCAL_PREFIX + '/fs/list?dir=' + encodeURIComponent(mirror.dir) + '&path=' })
+  assert.equal(out.status, 200)
+  assert.equal(out.body.root, '/srv/app')
+  assert.equal(out.body.entries.length, 1)
+  assert.equal(out.body.entries[0].name, 'README.md')
+  assert.equal(out.body.host.name, 'prod')
+  assert.deepEqual(calls.find((c) => c[0] === 'open-dir')[1], mirror.dir)
+})
+
+test('GET /fs/list without dir is a 400, and a missing directory is a 404', async () => {
+  const { byPath, mirror } = setup()
+  const missingDir = await call(byPath.get('/fs/list'), { url: LOCAL_PREFIX + '/fs/list' })
+  assert.equal(missingDir.status, 400)
+  assert.equal(missingDir.body.code, 'bad-request')
+
+  const gone = await call(byPath.get('/fs/list'), { url: LOCAL_PREFIX + '/fs/list?dir=' + encodeURIComponent(mirror.dir) + '&path=gone' })
+  assert.equal(gone.status, 404)
+  assert.equal(gone.body.code, 'missing')
+})
+
+test('GET /fs/read returns a text preview and 404s an unknown file', async () => {
+  const { byPath, mirror } = setup()
+  const ok = await call(byPath.get('/fs/read'), { url: LOCAL_PREFIX + '/fs/read?dir=' + encodeURIComponent(mirror.dir) + '&path=README.md' })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.kind, 'text')
+  assert.equal(ok.body.content, 'hello')
+
+  const gone = await call(byPath.get('/fs/read'), { url: LOCAL_PREFIX + '/fs/read?dir=' + encodeURIComponent(mirror.dir) + '&path=nope.txt' })
+  assert.equal(gone.status, 404)
+})
+
+test('GET /fs/raw streams image bytes with their content type', async () => {
+  const { byPath, mirror } = setup()
+  const req = fakeReq({ url: LOCAL_PREFIX + '/fs/raw?dir=' + encodeURIComponent(mirror.dir) + '&path=pic.png' })
+  const res = fakeRes()
+  await byPath.get('/fs/raw').handler(req, res)
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['content-type'], 'image/png')
+  assert.equal(res.headers['content-length'], '3')
+  assert.deepEqual([...res.body], [1, 2, 3])
+})
+
+// ── port-forward routes ────────────────────────────────────────────────
+test('GET /forwards lists rows for one host', async () => {
+  const { byPath, calls } = setup()
+  const out = await call(byPath.get('/forwards'), { url: LOCAL_PREFIX + '/forwards?hostId=h1' })
+  assert.equal(out.status, 200)
+  assert.equal(out.body.rows[0].remotePort, 8080)
+  assert.deepEqual(calls.find((c) => c[0] === 'forwards-list')[1], 'h1')
+})
+
+test('POST /forwards dispatches add, start, stop and delete', async () => {
+  const { byPath, calls } = setup()
+  const added = await call(byPath.get('/forwards'), {
+    method: 'POST',
+    body: { action: 'add', hostId: 'h1', remotePort: 9000, remoteHost: '127.0.0.1', localPort: 0, label: 'api' },
+  })
+  assert.equal(added.status, 200)
+  assert.equal(added.body.row.remotePort, 9000)
+  assert.ok(Array.isArray(added.body.rows))
+  assert.equal(calls.find((c) => c[0] === 'forwards-add')[1].label, 'api')
+
+  const started = await call(byPath.get('/forwards'), { method: 'POST', body: { action: 'start', id: 'f1', hostId: 'h1' } })
+  assert.equal(started.body.row.status, 'running')
+  const stopped = await call(byPath.get('/forwards'), { method: 'POST', body: { action: 'stop', id: 'f1', hostId: 'h1' } })
+  assert.equal(stopped.body.row.status, 'stopped')
+  const deleted = await call(byPath.get('/forwards'), { method: 'POST', body: { action: 'delete', id: 'f1', hostId: 'h1' } })
+  assert.equal(deleted.body.removed.id, 'f1')
+})
+
+test('POST /forwards rejects an unknown action and survives a missing manager', async () => {
+  const { byPath } = setup()
+  const unknown = await call(byPath.get('/forwards'), { method: 'POST', body: { action: 'explode' } })
+  assert.equal(unknown.status, 400)
+
+  const bare = setup({ forwards: null })
+  const unavailable = await call(bare.byPath.get('/forwards'), { url: LOCAL_PREFIX + '/forwards' })
+  assert.equal(unavailable.status, 503)
+})
+
+test('GET /forwards/detect returns the host listening ports', async () => {
+  const { byPath, calls } = setup()
+  const out = await call(byPath.get('/forwards/detect'), { url: LOCAL_PREFIX + '/forwards/detect?hostId=h1' })
+  assert.equal(out.status, 200)
+  assert.equal(out.body.ports[0].port, 5432)
+  assert.deepEqual(calls.find((c) => c[0] === 'forwards-detect')[1], 'h1')
+})
+
+test('a forward failure keeps its HTTP status and code', async () => {
+  const { byPath } = setup({
+    forwards: {
+      list: () => [],
+      add: async () => { throw Object.assign(new Error('本地端口 5000 已被占用'), { status: 409, code: 'port-in-use' }) },
+    },
+  })
+  const out = await call(byPath.get('/forwards'), { method: 'POST', body: { action: 'add', hostId: 'h1', remotePort: 8080 } })
+  assert.equal(out.status, 409)
+  assert.equal(out.body.code, 'port-in-use')
 })

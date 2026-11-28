@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-remote",
-  "version": "0.1.0",
-  "description": "SSH remote workspaces for DeepSeek Harness: map a directory on a host into a workspace and work on it over SFTP — no remote DSH, no mirror, no IDE.",
+  "version": "0.2.0",
+  "description": "SSH remote workspaces for DeepSeek Harness: map a directory on a host into a workspace and work on it over SFTP — with a remote file browser and VS Code-style port forwarding. No remote DSH, no mirror, no IDE.",
   "license": "MIT",
   "type": "module",
   "main": "lib/boot.js",
@@ -23,7 +23,10 @@
     "ssh",
     "sftp",
     "remote",
-    "remote-workspace"
+    "remote-workspace",
+    "file-browser",
+    "port-forwarding",
+    "tunnel"
   ],
   "dsh": {
     "engines": {

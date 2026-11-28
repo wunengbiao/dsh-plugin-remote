@@ -40,6 +40,7 @@ function loadClient () {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useState: (initial) => [initial, () => {}],
     useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
     useEffect: () => {},
     useRef: (value) => ({ current: value }),
     Fragment: 'Fragment',
@@ -127,13 +128,22 @@ test('apply() decorates remote sessions in the native sidebar and header', () =>
   assert.ok(names.includes('conversation.session.header.utilities'))
 })
 
-test('apply() no longer registers the removed remote-DSH surfaces', () => {
+test('apply() adds the file browser and the ports panel as Conversation tabs', () => {
   const { exportsObj, ctx, registered } = loadClient()
   exportsObj.apply(ctx)
   const names = registered.map((entry) => entry.name)
   assert.ok(!names.includes('sidebar.footer.action'))
   assert.ok(!names.includes('shell.overlay'))
-  assert.ok(!names.includes('conversation.view'))
+  const views = registered.filter((entry) => entry.name === 'conversation.view')
+  assert.equal(views.length, 2)
+  const ids = views.map((entry) => entry.id)
+  assert.deepEqual(ids, ['dsh-plugin-remote-files', 'dsh-plugin-remote-ports'])
+  for (const view of views) {
+    assert.equal(typeof view.options.label(), 'string')
+    assert.ok(view.options.label().length > 0)
+    assert.equal(typeof view.component, 'function')
+    assert.ok(Number.isInteger(view.options.order))
+  }
 })
 
 test('apply() is inert when the slots service is absent', () => {
@@ -144,11 +154,11 @@ test('apply() is inert when the slots service is absent', () => {
 
 test('the client talks to its own route namespace only', () => {
   assert.match(SOURCE, /const PREFIX = '\/dsh-plugin-remote'/)
-  for (const route of ['/hosts', '/workspaces', '/workspace', '/browse', '/test', '/ssh-config']) {
+  for (const route of ['/hosts', '/workspaces', '/workspace', '/browse', '/test', '/ssh-config', '/fs/list', '/fs/read', '/fs/raw', '/forwards']) {
     assert.ok(SOURCE.includes("PREFIX + '" + route), route + ' must be used')
   }
   // The removed remote-runtime routes must be gone.
-  for (const route of ['/connect', '/disconnect', '/session', '/transcript', '/prompt', '/forwards', '/ports']) {
+  for (const route of ['/connect', '/disconnect', '/session', '/transcript', '/prompt', '/ports']) {
     assert.ok(!SOURCE.includes("PREFIX + '" + route), route + ' must not be used')
   }
 })
