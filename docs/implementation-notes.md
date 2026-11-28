@@ -58,3 +58,18 @@ Three defects behind "我本地都能无密码登录，这里却报缺少凭据"
 Verified on `st` (HostName `stcard`, no IdentityFile, no agent): alias resolves to `stcard`,
 auth succeeds with `~/.ssh/id_rsa`, tar/base64 probe OK; the connect then stops at the hosts's
 real gap — no Node ≥ 24.9 on that box — and says so explicitly.
+
+## 2026-11-28 — remote Node 26 reported as 12, slow uploads, and missing peers
+
+* `probeRemote` ran `command -v node` through `sh -c`, i.e. the exec channel's non-interactive
+  PATH, where nvm / fnm / volta are absent — a host whose shell has v26 answered with the
+  distro's `/usr/bin/node` v12 and the connect said "remote node 12.22.9 is older than 24.9.0".
+  `findRemoteNode()` now also asks the login shell (`bash -lc`) and the version managers' own
+  layouts, runs `--version` on every candidate and keeps the newest; `probeRemote` swaps in
+  that result when the PATH node is missing or too old.
+* `fastPut` inherited the per-command timeout, so uploading a bundle over a slow link died with
+  "sftp operation timed out" mid-transfer. Transfers get a 15-minute floor now.
+* The generated profile installed with `autoInstallPeers: false`, but DSH's `dsh-app-boot`
+  declares `@deepseek-ai/cordis-plugin-group` (and friends) as PEERS — the remote came up
+  without them and crashed with `ERR_MODULE_NOT_FOUND`. Peers are installed now, and
+  `BUNDLE_FORMAT` is part of the cache key so a builder change invalidates the cached tarball.
