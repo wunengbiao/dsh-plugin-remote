@@ -35,3 +35,26 @@
 
 - 设置页改成整宽两栏（列表 `flex 1 1 340px`、详情 `flex 2 1 460px`，`maxWidth` 不再封顶 320），窄弹窗下自动堆叠，不再留出右侧空白。
 - 新增「系统主机（~/.ssh/config）」卡片（列表下方，常驻）：数据来自 `GET /ssh-config`（`listAliases` + `managed`），每行显示解析后的 `user@host:port`、私钥与 ProxyJump；`+ 添加` 走 `POST /hosts {useSshConfig:true, sshConfigName:<alias>}`，已导入的显示「已添加」徽章。纯标点的别名（`Host a - b` 里的 `-`）会被过滤，避免出现没人能添加的条目。
+
+## 2026-11-28 — alias machines: dial the HostName, use OpenSSH's default keys, read exec output
+
+Three defects behind "我本地都能无密码登录，这里却报缺少凭据":
+
+1. `connectFields` never resolved alias machines. `resolveMachineSshConfig` existed but had no
+   caller, so `{useSshConfig:true, host:'st'}` dialed the literal string `st` (a Host alias,
+   not a DNS name) → `Connection lost before handshake`, or, on a host where the alias also
+   resolves, the wrong box. `connectFields` now resolves the alias for the **native** backend
+   (host/port/user/key/proxy/agentSocket/identitiesOnly); the **openssh** backend still gets
+   the bare alias because `ssh` reads `~/.ssh/config` itself.
+2. The native backend required an explicit password / key / agent. OpenSSH additionally tries
+   `~/.ssh/id_rsa`, `id_ecdsa`, `id_ed25519`, `id_dsa`; ssh2 does not, so a host that logs in
+   without a password locally reported "no credentials". Those defaults are now offered (in
+   order, via `authHandler`) unless the config says `IdentitiesOnly yes`.
+3. `probeRemote` / `launchRuntime` / `probeRemotePorts` did `String(await exec(...))`, but
+   `exec` resolves `{code, stdout, stderr}` → every probe fact parsed as `""`, so a host WITH
+   tar was reported as "the remote host has no tar". They now unwrap with the shared
+   `execText()` helper.
+
+Verified on `st` (HostName `stcard`, no IdentityFile, no agent): alias resolves to `stcard`,
+auth succeeds with `~/.ssh/id_rsa`, tar/base64 probe OK; the connect then stops at the hosts's
+real gap — no Node ≥ 24.9 on that box — and says so explicitly.
