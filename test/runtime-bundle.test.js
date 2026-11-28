@@ -141,3 +141,20 @@ test('a failing install command rejects with its stderr tail', async () => {
     /ERR_PNPM_FETCH_404/,
   )
 })
+
+test('the generated profile registers this plugin and installs its peers', () => {
+  // A profile that merely CONTAINS dsh-plugin-remote in node_modules is not enough:
+  // dsh only loads bundles listed in dsh.profile.bundles, so the remote answered
+  // every RC route with 404 ("ping failed: 404") while the runtime looked healthy.
+  const dir = pluginFixture()
+  const builder = new BundleBuilder({ paths: paths(), run: fakeRun([]), pluginRoot: dir })
+  const profileDir = path.join(tmp(), 'profile')
+  mkdirSync(profileDir, { recursive: true })
+  builder.writeProfileManifest(profileDir, { dshVersion: '0.2.2-rc.5', platform: { os: 'linux', cpu: 'x64' }, plugins: [] })
+  const pkg = JSON.parse(readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
+  assert.ok(pkg.dsh.profile.bundles.includes('dsh-plugin-remote'), 'the plugin must be a registered bundle')
+  for (const base of BASE_BUNDLES) assert.ok(pkg.dsh.profile.bundles.includes(base))
+  // dsh-app-boot declares the cordis plugins as PEERS; without autoInstallPeers the
+  // remote profile came up missing them (ERR_MODULE_NOT_FOUND on startup).
+  assert.match(readFileSync(path.join(profileDir, 'pnpm-workspace.yaml'), 'utf8'), /autoInstallPeers: true/)
+})
