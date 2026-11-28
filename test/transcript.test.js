@@ -86,3 +86,30 @@ test('injected system reminders are not part of the transcript', async () => {
   })))
   assert.equal(only, null, 'a message that was only injected context disappears')
 })
+
+test('decodeSessionLog does not duplicate events when every frame decodes alone', () => {
+  // Node 26 decodes a concatenated buffer in one call. Walking the magics then re-decodes
+  // each suffix, which duplicated every message in the native transcript.
+  const lines = [
+    '{"type":"session","seq":0,"data":{}}\n',
+    '{"type":"user/message","seq":1,"data":{"content":[{"type":"text","text":"hi"}]}}\n',
+    '{"type":"assistant/message","seq":2,"data":{"message":{"content":[{"type":"text","text":"yo"}]}}}\n',
+  ]
+  const buffer = Buffer.concat(lines.map((line) => frame(line)))
+  const text = decodeSessionLog(buffer).toString('utf8')
+  assert.equal(text, lines.join(''))
+})
+
+test('the per-step runtime context is not a user message', () => {
+  const only = toMessage(JSON.parse(event(1, 'user/message', {
+    content: [{ type: 'text', text: 'Time sampled while preparing turn 2, step 1: 2026-11-28T14:06:43+08:00[Asia/Shanghai]\nBrowser time zone for this request: Asia/Shanghai.' }],
+  })))
+  assert.equal(only, null)
+  const mixed = toMessage(JSON.parse(event(2, 'user/message', {
+    content: [
+      { type: 'text', text: 'hello from the local DSH UI' },
+      { type: 'text', text: 'Time sampled while preparing turn 2, step 1: now' },
+    ],
+  })))
+  assert.deepEqual(mixed.blocks, [{ type: 'text', text: 'hello from the local DSH UI' }])
+})
