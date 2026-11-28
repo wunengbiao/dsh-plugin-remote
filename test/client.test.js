@@ -34,7 +34,13 @@ function loadClient() {
     setInterval: () => 0,
     clearInterval: () => {},
     fetch: async () => ({ ok: true, json: async () => ({}) }),
-    document: { baseURI: 'http://127.0.0.1:1234/' },
+    document: {
+      baseURI: 'http://127.0.0.1:1234/',
+      // The client injects one stylesheet for the drawer chrome at apply().
+      getElementById: () => ({ }),
+      createElement: () => ({ set textContent (value) { this._text = value }, get textContent () { return this._text } }),
+      head: { appendChild: () => {} },
+    },
     URL,
     JSON,
     Date,
@@ -85,4 +91,14 @@ test('the client talks to its own route namespace', () => {
   assert.ok(SOURCE.includes("PREFIX + '/hosts'"))
   assert.ok(SOURCE.includes("PREFIX + '/sessions"))
   assert.ok(SOURCE.includes("PREFIX + '/connect'"))
+})
+
+test('apply() also registers the sidebar shortcut and the drawer', () => {
+  const { exportsObj, ctx, registered } = loadClient()
+  exportsObj.apply(ctx)
+  const names = registered.map((entry) => entry.name)
+  assert.ok(names.includes('sidebar.footer.action'), 'sidebar shortcut')
+  assert.ok(names.includes('shell.overlay'), 'drawer overlay')
+  assert.ok(names.includes('conversation.view'), 'conversation tab')
+  assert.ok(names.includes('settings.section'), 'settings page')
 })

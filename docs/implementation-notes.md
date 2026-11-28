@@ -162,3 +162,15 @@ The same run exposed a runtime leak: `ensureRuntime` only knew the runtime from 
 processes on that host) and the session was "already owned by an active write handle". The
 launched instance is now recorded in `~/.dsh/dsh-plugin-remote/instance.json` on the host and
 reused (pid/port/token/log), and a deliberate stop clears the record and kills the recorded pid.
+
+## 2026-11-28 — phase 3: the sidebar entry
+
+`sidebar.footer.action` gives a plugin a button beside Settings at the sidebar foot. The plugin
+registers one ("远程", a small monitor glyph) that opens a drawer (`shell.overlay`, floating
+beside the sidebar): host select → session rows → native transcript → composer. Escape, the
+backdrop or 关闭 closes it; the conversation tab and the drawer share the `remoteNav` store so
+they can be pointed at the same host/session.
+
+Verified in the running UI: the foot button renders, clicking it opens the drawer showing
+"Awalife-CN1 · 1 个会话 · hello /home/orion/wecom-archive-poller-go", and opening the session
+renders its six messages with timestamps and the composer.
