@@ -118,3 +118,31 @@ verified against a real host:
 Verified on Awalife-CN1: session "hello" (/home/orion/wecom-archive-poller-go) renders 16
 messages in the panel with timestamps. Slice 2 (sending a prompt back into the remote session)
 is next.
+
+## 2026-11-28 — phase 2 verified on a real host (prompt into a remote session)
+
+`POST /dsh-plugin-remote/rc/prompt` admits a message through the remote DSH's own
+`sessionController.prompt(request, signal)` — that is the same Host service its web UI uses, so
+the agent executes on that machine while the local UI renders the transcript.
+
+Verified on Awalife-CN1 (session "hello", /home/orion/wecom-archive-poller-go):
+
+* the endpoint answered `{"accepted":true}` and the log grew by exactly the prompted message;
+* the remote agent started a turn, which ended with
+  `turn/end error: llm-deepseek: no API key for provider route "deepseek-official"` — the
+  prompt path works, that host simply has no model credentials configured;
+* the transcript came back with 3 messages and no injected context (was 26 with duplicates).
+
+Two more defects the real host exposed, both fixed:
+
+* **duplicates**: Node 26 decodes a concatenated-frame log in ONE call, so walking the frame
+  magics afterwards re-decoded every suffix (26 entries for 4 messages). The reader now prefers
+  the single-shot decode when it yields JSONL and falls back to a magic scan de-duplicated by
+  line.
+* the harness injects runtime context as a `user/message` ("Time sampled while preparing turn
+  N, step M: …"); `isInjectedContext()` drops it.
+
+**Operational note:** the Host half of this plugin is an ESM module — editing its files under
+the linked profile does NOT take effect on plugin disable/enable (the module stays cached in
+the process). Host-half changes need a full DSH restart; the remote half needs the bundle to be
+rebuilt and re-pushed (which `pluginSourceFingerprint` now guarantees).
