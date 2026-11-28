@@ -128,22 +128,19 @@ test('apply() decorates remote sessions in the native sidebar and header', () =>
   assert.ok(names.includes('conversation.session.header.utilities'))
 })
 
-test('apply() adds the file browser and the ports panel as Conversation tabs', () => {
+test('apply() keeps the file/ports tabs off a local Session', () => {
   const { exportsObj, ctx, registered } = loadClient()
   exportsObj.apply(ctx)
   const names = registered.map((entry) => entry.name)
   assert.ok(!names.includes('sidebar.footer.action'))
   assert.ok(!names.includes('shell.overlay'))
+  // The two conversation views are registered dynamically only while the active
+  // Session is remote; a fresh test page has no remote Session, so none exist.
   const views = registered.filter((entry) => entry.name === 'conversation.view')
-  assert.equal(views.length, 2)
-  const ids = views.map((entry) => entry.id)
-  assert.deepEqual(ids, ['dsh-plugin-remote-files', 'dsh-plugin-remote-ports'])
-  for (const view of views) {
-    assert.equal(typeof view.options.label(), 'string')
-    assert.ok(view.options.label().length > 0)
-    assert.equal(typeof view.component, 'function')
-    assert.ok(Number.isInteger(view.options.order))
-  }
+  assert.equal(views.length, 0)
+  assert.match(SOURCE, /syncConversationViews/)
+  assert.match(SOURCE, /NAME \+ '-files'/)
+  assert.match(SOURCE, /NAME \+ '-ports'/)
 })
 
 test('apply() is inert when the slots service is absent', () => {
