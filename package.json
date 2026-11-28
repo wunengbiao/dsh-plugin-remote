@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-remote",
   "version": "0.1.0",
-  "description": "Remote DSH hosts for DeepSeek Harness: push a runtime over SSH, run it loopback-only, carry its sessions and ports back to the local client.",
+  "description": "SSH remote workspaces for DeepSeek Harness: map a directory on a host into a workspace and work on it over SFTP — no remote DSH, no mirror, no IDE.",
   "license": "MIT",
   "type": "module",
   "main": "lib/boot.js",
@@ -13,6 +13,7 @@
   },
   "files": [
     "lib",
+    "docs",
     "cordis.patch.yml"
   ],
   "keywords": [
@@ -20,8 +21,9 @@
     "dsh",
     "dsh-plugin",
     "ssh",
+    "sftp",
     "remote",
-    "tunnel"
+    "remote-workspace"
   ],
   "dsh": {
     "engines": {

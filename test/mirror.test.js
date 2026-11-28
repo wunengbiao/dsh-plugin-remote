@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { MIRROR_META, createMirror, listMirrors, mirrorPathFor, mirrorsRoot, removeMirror, resolveMirror } from '../lib/mirror.js'
+import { MIRROR_META, createMirror, listMirrors, mirrorPathFor, mirrorsRoot, readMirrorMeta, removeMirror, resolveMirror } from '../lib/mirror.js'
 
 const home = () => mkdtempSync(path.join(tmpdir(), 'dsr-mirror-'))
 
@@ -25,6 +25,25 @@ test('createMirror writes metadata and is idempotent', () => {
   const second = createMirror({ root, host: 'Awalife-CN1', port: 22, remotePath: '/home/orion/wecom-archive-poller-go/' })
   assert.equal(second.dir, first.dir, 'the same remote path reuses one mirror')
   assert.equal(listMirrors(root).length, 1)
+})
+
+test('a mirror records the host id that owns it', () => {
+  const root = mirrorsRoot(home())
+  const { dir, meta } = createMirror({ root, host: 'prod', port: 22, remotePath: '/srv/app', hostId: 'h1' })
+  assert.equal(meta.hostId, 'h1')
+  assert.equal(readMirrorMeta(dir).hostId, 'h1')
+  mkdirSync(path.join(dir, 'src'), { recursive: true })
+  assert.equal(resolveMirror(path.join(dir, 'src'), root).hostId, 'h1')
+})
+
+test('two host records exposing the same host/port/path do not take over one mirror', () => {
+  const root = mirrorsRoot(home())
+  const first = createMirror({ root, host: 'prod', port: 22, remotePath: '/srv/app', hostId: 'h1' })
+  const second = createMirror({ root, host: 'prod', port: 22, remotePath: '/srv/app', hostId: 'h2' })
+  assert.notEqual(second.dir, first.dir)
+  assert.equal(readMirrorMeta(first.dir).hostId, 'h1')
+  assert.equal(readMirrorMeta(second.dir).hostId, 'h2')
+  assert.equal(listMirrors(root).length, 2)
 })
 
 test('resolveMirror maps a cwd under the mirror back to the remote path', () => {
