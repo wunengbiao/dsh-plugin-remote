@@ -4,8 +4,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  MAX_LIST_ENTRIES, MAX_TEXT_BYTES, extOf, imageMimeOf, listRemoteDir,
-  looksBinary, readRemoteBytes, readRemoteFile, resolveRemoteTarget,
+  MAX_LIST_ENTRIES, MAX_TEXT_BYTES, MAX_WRITE_BYTES, extOf, imageMimeOf, listRemoteDir,
+  looksBinary, readRemoteBytes, readRemoteFile, resolveRemoteTarget, writeRemoteFile,
 } from '../lib/remote-fs.js'
 
 const attrs = (kind, size) => ({
@@ -17,7 +17,7 @@ const attrs = (kind, size) => ({
 })
 
 function fakePool ({ listings = {}, stats = {}, files = {}, partials = {} } = {}) {
-  const calls = { readdir: [], stat: [], readFile: [], readPartial: [] }
+  const calls = { readdir: [], stat: [], readFile: [], readPartial: [], writeFile: [] }
   const sftp = {
     async stat (p) {
       calls.stat.push(p)
@@ -39,6 +39,11 @@ function fakePool ({ listings = {}, stats = {}, files = {}, partials = {} } = {}
       calls.readPartial.push([p, offset, length])
       if (partials[p] === undefined) throw Object.assign(new Error('No such file'), { code: 2 })
       return partials[p]
+    },
+    async writeFile (p, data) {
+      calls.writeFile.push([p, data])
+      files[p] = data
+      if (stats[p] !== undefined) stats[p] = { ...stats[p], size: data.length, mtime: 1700000100 }
     },
   }
   return { pool: { sftp: async () => sftp }, calls }
@@ -164,6 +169,37 @@ test('readRemoteFile describes images and binaries instead of inlining them', as
   const bin = await readRemoteFile({ pool, root: '/srv/app', path: 'build.bin' })
   assert.equal(bin.kind, 'binary')
   assert.equal(bin.reason, 'binary')
+})
+
+test('writeRemoteFile writes the complete text and reports the saved file', async () => {
+  const { pool, calls } = fakePool({ stats: { '/srv/app/a.txt': attrs('file', 3) } })
+  const out = await writeRemoteFile({ pool, root: '/srv/app', path: 'a.txt', content: 'hello\nworld' })
+  assert.equal(out.path, '/srv/app/a.txt')
+  assert.equal(out.name, 'a.txt')
+  assert.equal(out.content, 'hello\nworld')
+  assert.equal(out.size, 11)
+  assert.equal(out.truncated, false)
+  assert.equal(out.ext, 'txt')
+  assert.equal(calls.writeFile.length, 1)
+  assert.equal(calls.writeFile[0][0], '/srv/app/a.txt')
+  assert.equal(calls.writeFile[0][1].toString('utf8'), 'hello\nworld')
+})
+
+test('writeRemoteFile refuses the workspace root, a directory and an oversized draft', async () => {
+  const { pool, calls } = fakePool({ stats: { '/srv/app/src': attrs('dir'), '/srv/app/a.txt': attrs('file', 3) } })
+  await assert.rejects(
+    () => writeRemoteFile({ pool, root: '/srv/app', path: '', content: 'x' }),
+    (error) => error.code === 'is-directory',
+  )
+  await assert.rejects(
+    () => writeRemoteFile({ pool, root: '/srv/app', path: 'src', content: 'x' }),
+    (error) => error.code === 'is-directory',
+  )
+  await assert.rejects(
+    () => writeRemoteFile({ pool, root: '/srv/app', path: 'a.txt', content: 'x'.repeat(MAX_WRITE_BYTES + 1) }),
+    (error) => error.code === 'too-large',
+  )
+  assert.equal(calls.writeFile.length, 0)
 })
 
 test('readRemoteFile refuses a directory and readRemoteBytes streams a known image', async () => {
