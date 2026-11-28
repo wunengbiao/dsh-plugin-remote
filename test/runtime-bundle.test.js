@@ -158,3 +158,14 @@ test('the generated profile registers this plugin and installs its peers', () =>
   // remote profile came up missing them (ERR_MODULE_NOT_FOUND on startup).
   assert.match(readFileSync(path.join(profileDir, 'pnpm-workspace.yaml'), 'utf8'), /autoInstallPeers: true/)
 })
+
+test('the plugin source fingerprint changes when lib/ changes', async () => {
+  const { pluginSourceFingerprint } = await import('../lib/runtime-bundle.js')
+  const dir = pluginFixture()
+  const before = pluginSourceFingerprint(dir)
+  writeFileSync(path.join(dir, 'lib', 'main.js'), '// main edited\n')
+  const after = pluginSourceFingerprint(dir)
+  assert.notEqual(before, after, 'bundle must be rebuilt after an edit to lib/')
+  // Different plugin roots must not collide either.
+  assert.notEqual(after, pluginSourceFingerprint(pluginFixture()))
+})
