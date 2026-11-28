@@ -94,3 +94,10 @@ carried plugins in `dsh.profile.bundles`; `dsh-plugin-remote` itself was copied 
 route answered 404 — the connect ended with "ping failed: 404" even though the runtime had
 started and printed its token. The bundle is registered now, and `BUNDLE_FORMAT` (3) keeps
 older cached tarballs from being reused.
+
+## 2026-11-28 — the embedded remote UI got a 401
+
+`snapshot()` exposed `origin` but not the access token from the runtime's startup line, and the
+remote DSH requires `?token=` on `/` — so the 远端界面 iframe (and 新窗口打开) landed on
+`401 Unauthorized`. The snapshot now carries `runtime.token` and a ready-to-open `url`
+(tunnel + token); the tab uses it.
