@@ -146,3 +146,19 @@ Two more defects the real host exposed, both fixed:
 the linked profile does NOT take effect on plugin disable/enable (the module stays cached in
 the process). Host-half changes need a full DSH restart; the remote half needs the bundle to be
 rebuilt and re-pushed (which `pluginSourceFingerprint` now guarantees).
+
+## 2026-11-28 — phase 3: a native 远端 tab in the conversation area
+
+`conversation.view` gives a plugin its own tab next to 对话/轨迹/统计, rendered per Session with
+local components. The plugin now registers one ("远端"): pick a connected host, pick one of its
+sessions, read the transcript and send messages — the execution stays on the host.
+
+Verified in the running UI (Awalife-CN1): the tab lists the host + its `hello` session, the
+transcript renders 6 messages with time-stamped 用户 chips, and a message typed into the tab's
+composer appeared in the transcript seconds later ("已发送，远端执行中…").
+
+The same run exposed a runtime leak: `ensureRuntime` only knew the runtime from the in-process
+`entry.runtime`, so after a plugin reload every connect started ANOTHER `dsh web` (six leaked
+processes on that host) and the session was "already owned by an active write handle". The
+launched instance is now recorded in `~/.dsh/dsh-plugin-remote/instance.json` on the host and
+reused (pid/port/token/log), and a deliberate stop clears the record and kills the recorded pid.

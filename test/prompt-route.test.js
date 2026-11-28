@@ -43,3 +43,27 @@ test('manager.prompt refuses an empty text or a bad session id before dialing', 
     globalThis.fetch = original
   }
 })
+
+test('ensureRuntime reuses the instance a previous connect left on the host', async () => {
+  // The record lives on the HOST: a plugin reload loses entry.runtime, and launching a second
+  // `dsh web` for the same profile is what leaked runtimes on a real host.
+  const manager = managerWithHost()
+  const entry = manager.state('h1')
+  entry.pool = {
+    exec: async (command) => {
+      if (command.includes('cat ')) {
+        return { code: 0, stdout: JSON.stringify({ pid: 4242, port: 1483, token: 'tok', logPath: '/tmp/web.log' }), stderr: '' }
+      }
+      return { code: 0, stdout: '', stderr: '' }
+    },
+    sftp: async () => { throw new Error('no sftp') },
+  }
+  let launches = 0
+  manager.deps.launch = async () => { launches += 1; return { pid: 1, port: 2000, token: 'x', logPath: '/tmp/x.log' } }
+  manager.openTemporaryTunnel = async () => 5555
+  manager.pingOnPort = async () => ({ bootId: 'b' })
+  const runtime = await manager.ensureRuntime(entry, {}, { instanceFile: '/tmp/instance.json' }, { nodePath: '/usr/bin/node' }, '0.2.2-rc.5')
+  assert.equal(runtime.pid, 4242)
+  assert.equal(runtime.port, 1483)
+  assert.equal(launches, 0, 'a live recorded runtime must not be replaced')
+})
